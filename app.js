@@ -207,11 +207,11 @@
     els.btnTestKey.disabled = true;
     setStatus(els.keyTestStatus, 'Đang kiểm tra kết nối tới Google Gemini...');
     try {
-      const res = await callInteractions({
-        model: 'gemini-4-hydrogen',
-        input: 'Reply with just OK',
-      });
-      setStatus(els.keyTestStatus, `Kết nối thành công! (${res.text || 'OK'})`, 'success');
+      const res = await callInteractionsWithFallback(
+        { model: 'gemini-3.5-flash-lite', input: 'Reply with just OK' },
+        ['gemini-3.1-flash-lite', 'gemini-4-hydrogen', 'gemini-4-neon']
+      );
+      setStatus(els.keyTestStatus, `Kết nối thành công! (${res.usedModel}: ${res.text || 'OK'})`, 'success');
     } catch (err) {
       setStatus(els.keyTestStatus, `Lỗi kết nối: ${err.message}`, 'error');
     } finally {
@@ -567,9 +567,34 @@
       } else if (res.status === 429 || /quota|billing|paid/i.test(rawMsg)) {
         hint = ' — Hết hạn mức miễn phí hoặc model này yêu cầu bật thanh toán trên Google AI Studio';
       }
-      throw new Error(rawMsg + hint);
+      const err = new Error(rawMsg + hint);
+      err.status = res.status;
+      throw err;
     }
-    return extractFromInteraction(json);
+    const out = extractFromInteraction(json);
+    out.usedModel = payload.model;
+    return out;
+  }
+
+  async function callInteractionsWithFallback(payload, fallbackModels = [], onSwitch) {
+    const models = [payload.model, ...fallbackModels.filter((m) => m && m !== payload.model)];
+    let lastErr = null;
+    for (let i = 0; i < models.length; i++) {
+      const model = models[i];
+      try {
+        if (i > 0 && onSwitch) {
+          onSwitch(`Model trước đang quá tải — đang tự động chuyển sang ${model}...`);
+        }
+        return await callInteractions({ ...payload, model });
+      } catch (err) {
+        lastErr = err;
+        const retryable = err.status === 503 || err.status === 500 || err.status === 429 || /high demand|overload|unavailable|try again/i.test(err.message);
+        if (!retryable || i === models.length - 1) {
+          throw err;
+        }
+      }
+    }
+    throw lastErr;
   }
 
   // Upload media file using Gemini Files API (resumable upload) & poll until ACTIVE
@@ -721,20 +746,26 @@ Return a valid JSON object ONLY (no markdown fences) with exactly these 3 string
       let res = null;
       const videoMime = normalizeVideoMime(state.videoFile);
 
+      const textFallbacks = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-4-hydrogen', 'gemini-4-neon'];
+
       // Prefer sending full video directly when <= 12MB (safe under 20MB base64 limit)
       if (state.videoFile && state.videoFile.size <= 12 * 1024 * 1024) {
         try {
           setStatus(els.freeStatus, 'Đang gửi video mẫu + ảnh sản phẩm lên Gemini...');
           const videoB64 = await fileToBase64(state.videoFile);
-          res = await callInteractions({
-            model: els.freeAnalysisModel.value,
-            input: [
-              { type: 'video', mime_type: videoMime, data: videoB64 },
-              { type: 'image', mime_type: state.productMime, data: state.productBase64 },
-              { type: 'text', text: promptText },
-            ],
-            response_format: schemaFormat,
-          });
+          res = await callInteractionsWithFallback(
+            {
+              model: els.freeAnalysisModel.value,
+              input: [
+                { type: 'video', mime_type: videoMime, data: videoB64 },
+                { type: 'image', mime_type: state.productMime, data: state.productBase64 },
+                { type: 'text', text: promptText },
+              ],
+              response_format: schemaFormat,
+            },
+            textFallbacks,
+            (msg) => setStatus(els.freeStatus, msg)
+          );
         } catch (videoErr) {
           // If network/payload/video-MIME error occurs, fall back to lightweight 4 keyframes!
           if (/failed to fetch|network|too large|payload|unsupported|mime|timeout/i.test(videoErr.message)) {
@@ -761,11 +792,15 @@ Return a valid JSON object ONLY (no markdown fences) with exactly these 3 string
         inputContent.push({ type: 'text', text: promptText });
 
         setStatus(els.freeStatus, 'AI đang phân tích & viết bộ Prompt...');
-        res = await callInteractions({
-          model: els.freeAnalysisModel.value,
-          input: inputContent,
-          response_format: schemaFormat,
-        });
+        res = await callInteractionsWithFallback(
+          {
+            model: els.freeAnalysisModel.value,
+            input: inputContent,
+            response_format: schemaFormat,
+          },
+          textFallbacks,
+          (msg) => setStatus(els.freeStatus, msg)
+        );
       }
 
       const cleanedJson = res.text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
@@ -858,10 +893,11 @@ ${extra ? `Additional instructions: ${extra}` : ''}`;
       text: 'Describe ONLY the camera motion, subject/garment motion, wind/lighting movement, and sound/music vibe of this video in 2 concise English sentences suitable as a single-scene video generation prompt. Emphasize keeping logos/text sharp and unbroken single continuous shot.',
     });
 
-    const res = await callInteractions({
-      model: 'gemini-4-hydrogen',
-      input,
-    });
+    const res = await callInteractionsWithFallback(
+      { model: 'gemini-3.5-flash-lite', input },
+      ['gemini-3.1-flash-lite', 'gemini-4-hydrogen'],
+      showAutoProgress
+    );
     state.lastVideoPrompt = res.text || 'Single continuous unbroken shot with static handheld camera. Gentle natural breeze makes the garment sway softly with realistic fabric ripples. Keep all text and logos sharp and undistorted.';
     return state.lastVideoPrompt;
   }
@@ -1104,12 +1140,16 @@ ${extra ? `Additional instructions: ${extra}` : ''}`;
           'en-vi': 'Translate this English text into natural, fluent Vietnamese. Output ONLY the translation.',
           'vi-zh': 'Translate this Vietnamese description into natural Simplified Chinese optimized for Chinese AI video generators (Kling, Dreamina). Output ONLY the Chinese text.',
         };
-        const res = await callInteractions({
-          model: 'gemini-4-hydrogen',
-          input: `${instructions[dir]}\n\nText:\n${text}`,
-        });
+        const res = await callInteractionsWithFallback(
+          {
+            model: 'gemini-3.5-flash-lite',
+            input: `${instructions[dir]}\n\nText:\n${text}`,
+          },
+          ['gemini-3.1-flash-lite', 'gemini-4-hydrogen'],
+          (msg) => setStatus(els.transStatus, msg)
+        );
         els.transOutput.value = res.text;
-        setStatus(els.transStatus, 'Đã dịch xong bằng Gemini 4 Hydrogen.', 'success');
+        setStatus(els.transStatus, `Đã dịch xong bằng ${res.usedModel}.`, 'success');
       } else {
         const pairMap = {
           'vi-en-prompt': 'vi|en',
