@@ -371,7 +371,7 @@
 
   <footer class="footer">
     <div class="container">
-      <p>Fashion AI Studio — Chạy tĩnh 100% trên GitHub Pages. API Key chỉ lưu cục bộ trên trình duyệt của bạn, không bao giờ gửi về máy chủ trung gian.</p>
+      <p>Fashion AI Studio <code>v3</code> — Chạy tĩnh 100% trên GitHub Pages. API Key chỉ lưu cục bộ trên trình duyệt của bạn, không bao giờ gửi về máy chủ trung gian.</p>
     </div>
   </footer>
 
@@ -392,6 +392,10 @@
             <input type="password" id="apiKeyInput" placeholder="AIza..." autocomplete="off" />
             <button type="button" id="btnToggleKeyVis" class="btn btn-secondary btn-sm">Hiện</button>
           </div>
+        </div>
+        <div class="action-row compact">
+          <button type="button" id="btnTestKey" class="btn btn-secondary btn-sm">⚡ Kiểm tra kết nối API Key</button>
+          <span id="keyTestStatus" class="status-text"></span>
         </div>
         <div class="help-steps">
           <strong>Cách lấy API Key miễn phí (mất 1 phút):</strong>
@@ -434,6 +438,6 @@
   </div>
 
   <canvas id="frameCanvas" hidden></canvas>
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

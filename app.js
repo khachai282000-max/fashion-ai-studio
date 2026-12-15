@@ -45,6 +45,8 @@
     githubGuideModal: $('githubGuideModal'),
     apiKeyInput: $('apiKeyInput'),
     btnToggleKeyVis: $('btnToggleKeyVis'),
+    btnTestKey: $('btnTestKey'),
+    keyTestStatus: $('keyTestStatus'),
     btnSaveKey: $('btnSaveKey'),
     btnDeleteKey: $('btnDeleteKey'),
 
@@ -189,7 +191,32 @@
       localStorage.removeItem(STORAGE_KEY);
     }
     refreshKeyIndicator();
+    setStatus(els.keyTestStatus, '');
     closeModal(els.settingsModal);
+  });
+
+  els.btnTestKey.addEventListener('click', async () => {
+    const val = els.apiKeyInput.value.trim();
+    if (!val) {
+      setStatus(els.keyTestStatus, 'Hãy dán API Key vào ô trên trước.', 'error');
+      return;
+    }
+    state.apiKey = val;
+    localStorage.setItem(STORAGE_KEY, val);
+    refreshKeyIndicator();
+    els.btnTestKey.disabled = true;
+    setStatus(els.keyTestStatus, 'Đang kiểm tra kết nối tới Google Gemini...');
+    try {
+      const res = await callInteractions({
+        model: 'gemini-4-hydrogen',
+        input: 'Reply with just OK',
+      });
+      setStatus(els.keyTestStatus, `Kết nối thành công! (${res.text || 'OK'})`, 'success');
+    } catch (err) {
+      setStatus(els.keyTestStatus, `Lỗi kết nối: ${err.message}`, 'error');
+    } finally {
+      els.btnTestKey.disabled = false;
+    }
   });
 
   els.btnDeleteKey.addEventListener('click', () => {
@@ -341,8 +368,69 @@
     }
   }
 
+  function normalizeVideoMime(file) {
+    const raw = (file?.type || '').toLowerCase();
+    const name = (file?.name || '').toLowerCase();
+    if (raw === 'video/mp4' || name.endsWith('.mp4') || name.endsWith('.m4v')) return 'video/mp4';
+    if (raw === 'video/webm' || name.endsWith('.webm')) return 'video/webm';
+    if (raw === 'video/quicktime' || raw === 'video/mov' || name.endsWith('.mov')) return 'video/mov';
+    if (raw === 'video/mpeg' || name.endsWith('.mpeg') || name.endsWith('.mpg')) return 'video/mpeg';
+    if (raw === 'video/avi' || raw === 'video/x-msvideo' || name.endsWith('.avi')) return 'video/avi';
+    return 'video/mp4';
+  }
+
+  function extractKeyframesFromVideo(count = 4) {
+    return new Promise((resolve) => {
+      const video = els.refVideoPlayer;
+      if (!video || !video.videoWidth || !video.duration) {
+        resolve(state.extractedFrameBase64 ? [state.extractedFrameBase64] : []);
+        return;
+      }
+      const prevTime = video.currentTime;
+      const dur = Math.max(0.2, video.duration);
+      const timestamps = [];
+      for (let i = 0; i < count; i++) {
+        const frac = count === 1 ? 0.1 : (i / (count - 1)) * 0.9;
+        timestamps.push(Math.min(dur - 0.05, Math.max(0.05, dur * frac)));
+      }
+      const frames = [];
+      let idx = 0;
+
+      const grabNext = () => {
+        if (idx >= timestamps.length) {
+          video.currentTime = prevTime;
+          resolve(frames);
+          return;
+        }
+        const onSeeked = () => {
+          video.removeEventListener('seeked', onSeeked);
+          const maxSide = 768;
+          let w = video.videoWidth;
+          let h = video.videoHeight;
+          if (w > maxSide || h > maxSide) {
+            const scale = maxSide / Math.max(w, h);
+            w = Math.round(w * scale);
+            h = Math.round(h * scale);
+          }
+          els.frameCanvas.width = w;
+          els.frameCanvas.height = h;
+          const ctx = els.frameCanvas.getContext('2d');
+          ctx.drawImage(video, 0, 0, w, h);
+          const dataUrl = els.frameCanvas.toDataURL('image/jpeg', 0.82);
+          frames.push(dataUrl.split(',')[1]);
+          idx += 1;
+          grabNext();
+        };
+        video.addEventListener('seeked', onSeeked);
+        video.currentTime = timestamps[idx];
+      };
+      grabNext();
+    });
+  }
+
   function handleVideoFile(file) {
-    if (!file.type.startsWith('video/')) {
+    const looksLikeVideo = (file.type && file.type.startsWith('video/')) || /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(file.name || '');
+    if (!looksLikeVideo) {
       alert('Vui lòng chọn đúng file video (MP4, MOV, WEBM).');
       return;
     }
@@ -471,12 +559,13 @@
 
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const rawMsg = json?.error?.message || `Lỗi HTTP ${res.status}`;
+      const errObj = Array.isArray(json) ? json[0]?.error : json?.error;
+      const rawMsg = errObj?.message || `Lỗi HTTP ${res.status}`;
       let hint = '';
       if (res.status === 401 || res.status === 403 || /api key/i.test(rawMsg)) {
-        hint = ' (Hãy kiểm tra lại Gemini API Key trong mục Cài đặt)';
+        hint = ' — Hãy kiểm tra lại Gemini API Key trong mục Cài đặt';
       } else if (res.status === 429 || /quota|billing|paid/i.test(rawMsg)) {
-        hint = ' (Hết hạn mức miễn phí hoặc model này yêu cầu bật thanh toán trên Google AI Studio — bạn có thể dùng Chế độ Miễn phí để sinh Prompt)';
+        hint = ' — Hết hạn mức miễn phí hoặc model này yêu cầu bật thanh toán trên Google AI Studio';
       }
       throw new Error(rawMsg + hint);
     }
@@ -603,66 +692,91 @@
     setStatus(els.freeStatus, 'Đang gửi video & ảnh để Gemini phân tích...');
 
     try {
-      const inputContent = [];
-
-      // Send inline base64 for videos <= 18MB (fast, 1 request), otherwise Files API
-      if (state.videoFile.size <= 18 * 1024 * 1024) {
-        const videoB64 = await fileToBase64(state.videoFile);
-        inputContent.push({
-          type: 'video',
-          mime_type: state.videoFile.type || 'video/mp4',
-          data: videoB64,
-        });
-      } else {
-        const uploaded = await uploadFileToGemini(state.videoFile, (m) => setStatus(els.freeStatus, m));
-        inputContent.push({
-          type: 'video',
-          mime_type: uploaded.mimeType || state.videoFile.type || 'video/mp4',
-          uri: uploaded.uri,
-        });
-      }
-
-      inputContent.push({
-        type: 'image',
-        mime_type: state.productMime,
-        data: state.productBase64,
-      });
-
       const extraNotes = els.freeNotes.value.trim();
       const promptText = `You are a senior fashion commercial director and AI prompt engineer.
 The user uploaded:
-1) A reference fashion video (analyze its framing, pose, how the garment is held or worn, background, lighting, colors, camera motion, fabric/wind movement, and pacing).
-2) A fashion product image (their own garment/item to replace the one in the reference video).
+1) A reference fashion video (or sequential keyframes from that reference video) — analyze its framing, pose, how the garment is held or worn, background, lighting, colors, camera motion, fabric/wind movement, and pacing.
+2) The LAST image is the user's own fashion product image (the garment/item to replace the one in the reference video).
 ${extraNotes ? `Extra user requirements: "${extraNotes}"` : ''}
 
-Return a valid JSON object ONLY with exactly these 3 string fields:
+Return a valid JSON object ONLY (no markdown fences) with exactly these 3 string fields:
 - "analysis_vi": Concise Vietnamese analysis (4-6 bullet points covering composition, pose, lighting, motion, and why it works).
 - "image_prompt_en": A highly detailed English prompt ready to paste into Google Gemini / Nano Banana (along with the user's product photo and reference Frame 0) to recreate Frame 0 with the EXACT user fashion product (preserving exact fabric, color, prints, logos, text), matching the reference pose, lighting, and realistic shadows.
 - "video_prompt_en": A clean, effective English motion prompt ready to paste into Meta AI / Dreamina / Kling / Gemini Omni Flash to animate the generated photo with the exact motion style of the reference video while keeping text/logos sharp and undistorted.`;
 
-      inputContent.push({ type: 'text', text: promptText });
-
-      setStatus(els.freeStatus, 'AI đang phân tích chuyển động & viết bộ prompt...');
-      const res = await callInteractions({
-        model: els.freeAnalysisModel.value,
-        input: inputContent,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'object',
-            properties: {
-              analysis_vi: { type: 'string' },
-              image_prompt_en: { type: 'string' },
-              video_prompt_en: { type: 'string' },
-            },
-            required: ['analysis_vi', 'image_prompt_en', 'video_prompt_en'],
+      const schemaFormat = {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            analysis_vi: { type: 'string' },
+            image_prompt_en: { type: 'string' },
+            video_prompt_en: { type: 'string' },
           },
+          required: ['analysis_vi', 'image_prompt_en', 'video_prompt_en'],
         },
-      });
+      };
+
+      let res = null;
+      const videoMime = normalizeVideoMime(state.videoFile);
+
+      // Prefer sending full video directly when <= 12MB (safe under 20MB base64 limit)
+      if (state.videoFile && state.videoFile.size <= 12 * 1024 * 1024) {
+        try {
+          setStatus(els.freeStatus, 'Đang gửi video mẫu + ảnh sản phẩm lên Gemini...');
+          const videoB64 = await fileToBase64(state.videoFile);
+          res = await callInteractions({
+            model: els.freeAnalysisModel.value,
+            input: [
+              { type: 'video', mime_type: videoMime, data: videoB64 },
+              { type: 'image', mime_type: state.productMime, data: state.productBase64 },
+              { type: 'text', text: promptText },
+            ],
+            response_format: schemaFormat,
+          });
+        } catch (videoErr) {
+          // If network/payload/video-MIME error occurs, fall back to lightweight 4 keyframes!
+          if (/failed to fetch|network|too large|payload|unsupported|mime|timeout/i.test(videoErr.message)) {
+            setStatus(els.freeStatus, 'Video hơi nặng/nghẽn mạng — tự động chuyển sang chế độ siêu nhẹ (4 khung hình)...');
+          } else {
+            throw videoErr;
+          }
+        }
+      }
+
+      if (!res) {
+        setStatus(els.freeStatus, 'Đang trích xuất 4 khung hình đại diện siêu nhẹ từ video mẫu...');
+        const frames = await extractKeyframesFromVideo(4);
+        const inputContent = frames.map((b64) => ({
+          type: 'image',
+          mime_type: 'image/jpeg',
+          data: b64,
+        }));
+        inputContent.push({
+          type: 'image',
+          mime_type: state.productMime,
+          data: state.productBase64,
+        });
+        inputContent.push({ type: 'text', text: promptText });
+
+        setStatus(els.freeStatus, 'AI đang phân tích & viết bộ Prompt...');
+        res = await callInteractions({
+          model: els.freeAnalysisModel.value,
+          input: inputContent,
+          response_format: schemaFormat,
+        });
+      }
 
       const cleanedJson = res.text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-      const parsed = JSON.parse(cleanedJson);
+      let parsed;
+      try {
+        parsed = JSON.parse(cleanedJson);
+      } catch {
+        const match = cleanedJson.match(/\{[\s\S]*\}/);
+        if (!match) throw new Error('Phản hồi không đúng định dạng JSON, hãy thử bấm lại.');
+        parsed = JSON.parse(match[0]);
+      }
       els.freeAnalysisText.textContent = parsed.analysis_vi || '';
       els.freeImagePrompt.value = parsed.image_prompt_en || '';
       els.freeVideoPrompt.value = parsed.video_prompt_en || '';
@@ -729,15 +843,15 @@ ${extra ? `Additional instructions: ${extra}` : ''}`;
     showAutoProgress('Đang đọc chuyển động từ video mẫu để giữ đúng nhịp...');
 
     const input = [];
-    if (state.videoFile.size <= 18 * 1024 * 1024) {
+    if (state.videoFile && state.videoFile.size <= 12 * 1024 * 1024) {
       input.push({
         type: 'video',
-        mime_type: state.videoFile.type || 'video/mp4',
+        mime_type: normalizeVideoMime(state.videoFile),
         data: await fileToBase64(state.videoFile),
       });
     } else {
-      const up = await uploadFileToGemini(state.videoFile, showAutoProgress);
-      input.push({ type: 'video', mime_type: up.mimeType || 'video/mp4', uri: up.uri });
+      const frames = await extractKeyframesFromVideo(4);
+      frames.forEach((b64) => input.push({ type: 'image', mime_type: 'image/jpeg', data: b64 }));
     }
     input.push({
       type: 'text',
@@ -807,11 +921,11 @@ ${extra ? `Additional instructions: ${extra}` : ''}`;
     const extra = els.autoCustomPrompt.value.trim();
 
     let videoPart;
-    if (state.videoFile.size <= 15 * 1024 * 1024) {
+    if (state.videoFile.size <= 12 * 1024 * 1024) {
       showAutoProgress('Đang chuẩn bị video mẫu...');
       videoPart = {
         type: 'video',
-        mime_type: state.videoFile.type || 'video/mp4',
+        mime_type: normalizeVideoMime(state.videoFile),
         data: await fileToBase64(state.videoFile),
       };
     } else {
