@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fashion AI Studio — Tạo Video Thời Trang Từ Video Mẫu</title>
+  <meta name="description" content="Công cụ web nhẹ chạy trên GitHub Pages: đưa ảnh mẫu thời trang + video mẫu để phân tích prompt miễn phí hoặc tự động tạo video AI mới bằng Gemini." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="bg-glow bg-glow-1" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow-2" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">✦</div>
+        <div>
+          <h1 class="brand-title">Fashion AI Studio</h1>
+          <p class="brand-sub">Ảnh sản phẩm + Video mẫu → Video thời trang mới</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btnOpenGithubGuide" class="btn btn-ghost" type="button">
+          <span>↗</span> Cách bật GitHub Pages
+        </button>
+        <button id="btnOpenSettings" class="btn btn-key" type="button">
+          <span class="key-dot" id="apiKeyDot"></span>
+          <span id="apiKeyBtnLabel">Nhập Gemini API Key</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-layout">
+    <!-- Step 1: Upload Inputs -->
+    <section class="panel" aria-labelledby="uploadHeading">
+      <div class="panel-header">
+        <div>
+          <span class="step-badge">Bước 1</span>
+          <h2 id="uploadHeading">Tải lên nguyên liệu đầu vào</h2>
+        </div>
+        <p class="panel-hint">Ảnh & video xử lý ngay trên trình duyệt — máy yếu hay điện thoại đều chạy nhẹ.</p>
+      </div>
+
+      <div class="upload-grid">
+        <!-- Fashion Product Image -->
+        <div class="upload-card" id="productDropZone">
+          <input type="file" id="productInput" accept="image/*" hidden />
+          <div class="upload-empty" id="productEmpty">
+            <div class="upload-icon">👕</div>
+            <h3>1. Ảnh mẫu thời trang của bạn</h3>
+            <p>Kéo thả hoặc bấm để chọn ảnh áo, váy, quần, túi xách… (PNG, JPG, WEBP)</p>
+            <button type="button" class="btn btn-secondary" id="btnPickProduct">Chọn ảnh sản phẩm</button>
+          </div>
+          <div class="upload-preview hidden" id="productPreviewWrap">
+            <div class="preview-media-box">
+              <img id="productPreviewImg" alt="Ảnh sản phẩm thời trang" />
+            </div>
+            <div class="preview-meta">
+              <span id="productFileName" class="file-name"></span>
+              <button type="button" class="btn btn-sm btn-ghost" id="btnChangeProduct">Đổi ảnh</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Reference Video -->
+        <div class="upload-card" id="videoDropZone">
+          <input type="file" id="videoInput" accept="video/mp4,video/webm,video/quicktime,video/*" hidden />
+          <div class="upload-empty" id="videoEmpty">
+            <div class="upload-icon">🎬</div>
+            <h3>2. Video mẫu tham khảo</h3>
+            <p>Video TikTok / Reels ngắn (khuyên dùng ≤ 15 giây, dưới 25 MB)</p>
+            <button type="button" class="btn btn-secondary" id="btnPickVideo">Chọn video mẫu</button>
+          </div>
+          <div class="upload-preview hidden" id="videoPreviewWrap">
+            <div class="preview-media-box">
+              <video id="refVideoPlayer" controls playsinline muted></video>
+            </div>
+            <div class="preview-meta">
+              <div>
+                <span id="videoFileName" class="file-name"></span>
+                <span id="videoSpecs" class="file-specs"></span>
+              </div>
+              <button type="button" class="btn btn-sm btn-ghost" id="btnChangeVideo">Đổi video</button>
+            </div>
+
+            <!-- Frame extractor bar -->
+            <div class="frame-bar">
+              <div class="frame-thumb-wrap">
+                <img id="extractedFrameImg" alt="Khung hình mẫu đã tách" />
+              </div>
+              <div class="frame-controls">
+                <label for="frameTimeSlider">
+                  Khung hình mẫu (Frame gốc): <strong id="frameTimeLabel">0.1s</strong>
+                </label>
+                <input type="range" id="frameTimeSlider" min="0" max="5" step="0.1" value="0.1" />
+                <div class="frame-actions">
+                  <button type="button" class="btn btn-xs btn-secondary" id="btnCaptureCurrentFrame">Lấy khung đang phát</button>
+                  <button type="button" class="btn btn-xs btn-ghost" id="btnDownloadFrame">Tải ảnh khung này</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 2: Mode Tabs -->
+    <section class="panel" aria-labelledby="studioHeading">
+      <div class="panel-header">
+        <div>
+          <span class="step-badge">Bước 2</span>
+          <h2 id="studioHeading">Chọn chế độ tạo video AI</h2>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab active" role="tab" aria-selected="true" data-tab="freeMode">
+          ✨ Chế độ Miễn phí (Phân tích & Sinh Prompt)
+        </button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="autoMode">
+          🚀 Chế độ Tự động (Xuất Ảnh & Video AI)
+        </button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="translateMode">
+          🌐 Dịch nhanh Việt ↔ Anh
+        </button>
+      </div>
+
+      <!-- TAB 1: FREE MODE -->
+      <div class="tab-content active" id="tab-freeMode" role="tabpanel">
+        <div class="info-banner">
+          <strong>Miễn phí với gói Free Tier của Google AI Studio:</strong> AI sẽ xem video mẫu + ảnh sản phẩm của bạn, phân tích bố cục/ánh sáng/chuyển động và xuất sẵn <strong>Prompt Ảnh</strong> + <strong>Prompt Video</strong> chuẩn xác để bạn copy dán sang Gemini, Meta AI hoặc Dreamina.
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="freeNotes">Yêu cầu thêm (không bắt buộc)</label>
+            <input type="text" id="freeNotes" placeholder="VD: đổi nền sang hoa giấy nắng chiều, giữ nguyên chữ trên ngực áo, thêm bóng đổ thật..." />
+          </div>
+          <div class="field">
+            <label for="freeAnalysisModel">Model phân tích</label>
+            <select id="freeAnalysisModel">
+              <option value="gemini-4-hydrogen" selected>Gemini 4 Hydrogen (Chuẩn, nhanh)</option>
+              <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Siêu nhẹ, tiết kiệm)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button type="button" id="btnAnalyzeFree" class="btn btn-primary btn-lg">
+            ✦ Phân tích Video mẫu & Sinh bộ Prompt
+          </button>
+          <span class="status-text" id="freeStatus"></span>
+        </div>
+
+        <div id="freeResultArea" class="result-stack hidden">
+          <div class="result-card">
+            <div class="result-card-head">
+              <h3>1. Phân tích video mẫu (Tiếng Việt)</h3>
+            </div>
+            <div id="freeAnalysisText" class="result-prose"></div>
+          </div>
+
+          <div class="result-grid-2">
+            <div class="result-card">
+              <div class="result-card-head">
+                <h3>2. Prompt Ghép Ảnh (Dán vào Google Gemini)</h3>
+                <button type="button" class="btn btn-xs btn-secondary copy-btn" data-copy-target="freeImagePrompt">Copy</button>
+              </div>
+              <textarea id="freeImagePrompt" rows="7" spellcheck="false"></textarea>
+              <div class="quick-links">
+                <span>Mở nhanh:</span>
+                <a href="https://gemini.google.com/" target="_blank" rel="noopener">Google Gemini ↗</a>
+                <a href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT ↗</a>
+              </div>
+            </div>
+
+            <div class="result-card">
+              <div class="result-card-head">
+                <h3>3. Prompt Tạo Video (Dán vào Meta AI / Dreamina / Kling)</h3>
+                <button type="button" class="btn btn-xs btn-secondary copy-btn" data-copy-target="freeVideoPrompt">Copy</button>
+              </div>
+              <textarea id="freeVideoPrompt" rows="7" spellcheck="false"></textarea>
+              <div class="quick-links">
+                <span>Mở nhanh:</span>
+                <a href="https://www.meta.ai/" target="_blank" rel="noopener">Meta AI ↗</a>
+                <a href="https://dreamina.capcut.com/" target="_blank" rel="noopener">Dreamina ↗</a>
+                <a href="https://app.pixverse.ai/" target="_blank" rel="noopener">PixVerse ↗</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: AUTO VIDEO GENERATION MODE -->
+      <div class="tab-content" id="tab-autoMode" role="tabpanel">
+        <div class="info-banner banner-accent">
+          <strong>Chế độ Tự động 100% (Gemini Nano Banana + Gemini Omni 1.2 Flash):</strong> Chạy trực tiếp trên máy chủ Google nên máy bạn yếu vẫn xuất video nét. Lưu ý: API tạo ảnh/video yêu cầu API Key đã bật thanh toán trên Google AI Studio (trả theo từng clip tạo ra).
+        </div>
+
+        <div class="pipeline-picker">
+          <label class="radio-card">
+            <input type="radio" name="autoWorkflow" value="two_step" checked />
+            <div>
+              <strong>Luồng 2 bước (Khuyên dùng — Giữ rõ logo & chữ)</strong>
+              <p>Bước A: Thay mẫu thời trang vào Khung hình 0 bằng Nano Banana → Bước B: Tạo video chuyển động bằng Gemini Omni 1.2 Flash.</p>
+            </div>
+          </label>
+          <label class="radio-card">
+            <input type="radio" name="autoWorkflow" value="direct_swap" />
+            <div>
+              <strong>Luồng 1 bước (Đổi đồ trực tiếp trên Video mẫu)</strong>
+              <p>Gửi thẳng Video mẫu + Ảnh sản phẩm vào Gemini Omni 1.2 Flash để thay trang phục, giữ nguyên chuyển động & nhạc gốc.</p>
+            </div>
+          </label>
+        </div>
+
+        <div class="form-grid form-grid-4">
+          <div class="field">
+            <label for="autoAspectRatio">Tỷ lệ khung hình</label>
+            <select id="autoAspectRatio">
+              <option value="9:16" selected>9:16 (TikTok / Reels dọc)</option>
+              <option value="16:9">16:9 (YouTube ngang)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="autoResolution">Độ phân giải video</label>
+            <select id="autoResolution">
+              <option value="720p" selected>720p (Chuẩn, nhanh)</option>
+              <option value="1080p">1080p (Sắc nét)</option>
+              <option value="360p">360p (Test siêu nhanh)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="autoDuration">Thời lượng (giây)</label>
+            <select id="autoDuration">
+              <option value="5s">5 giây</option>
+              <option value="8s" selected>8 giây</option>
+              <option value="10s">10 giây</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="autoImageModel">Model ghép ảnh</label>
+            <select id="autoImageModel">
+              <option value="gemini-nano-banana-2.1" selected>Nano Banana 2.1 (Nhanh, đẹp)</option>
+              <option value="gemini-nano-banana-3">Nano Banana 3 (Chi tiết tối đa)</option>
+              <option value="gemini-3.1-flash-lite-image">Nano Banana 2 Lite (Siêu nhanh)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="autoCustomPrompt">Mô tả tùy chỉnh thêm (không bắt buộc)</label>
+            <input type="text" id="autoCustomPrompt" placeholder="VD: giữ nguyên dòng chữ logo trên áo, gió thổi nhẹ tự nhiên, nắng hè..." />
+          </div>
+          <div class="field checkbox-field">
+            <label class="checkbox-label">
+              <input type="checkbox" id="autoLoopCheckbox" checked />
+              <span>Tạo vòng lặp mượt (Khung đầu = Khung cuối — chỉ áp dụng Luồng 2 bước)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button type="button" id="btnRunAutoPipeline" class="btn btn-primary btn-lg">
+            🚀 Bắt đầu tạo Video AI mới
+          </button>
+          <button type="button" id="btnOnlySwapImage" class="btn btn-secondary">
+            Chỉ ghép thử Ảnh trước (Bước A)
+          </button>
+          <span class="status-text" id="autoStatus"></span>
+        </div>
+
+        <!-- Live Progress Log -->
+        <div id="autoProgressBox" class="progress-box hidden">
+          <div class="spinner" aria-hidden="true"></div>
+          <div id="autoProgressLog" class="progress-log"></div>
+        </div>
+
+        <!-- Auto Output -->
+        <div id="autoOutputArea" class="result-grid-2 hidden">
+          <div class="result-card" id="swappedImageCard">
+            <div class="result-card-head">
+              <h3>Ảnh đã thay mẫu thời trang (Frame 0 mới)</h3>
+              <a id="btnDownloadSwappedImg" class="btn btn-xs btn-secondary" download="fashion-frame-new.jpg">Tải ảnh</a>
+            </div>
+            <div class="output-media-box">
+              <img id="swappedImagePreview" alt="Ảnh sau khi ghép mẫu thời trang" />
+            </div>
+            <div class="action-row compact">
+              <button type="button" id="btnAnimateFromSwapped" class="btn btn-sm btn-primary">
+                🎬 Tạo Video từ ảnh này →
+              </button>
+            </div>
+          </div>
+
+          <div class="result-card" id="generatedVideoCard">
+            <div class="result-card-head">
+              <h3>Video AI mới hoàn chỉnh</h3>
+              <a id="btnDownloadGeneratedVideo" class="btn btn-xs btn-primary" download="fashion-ai-video.mp4">Tải video MP4</a>
+            </div>
+            <div class="output-media-box">
+              <video id="generatedVideoPlayer" controls playsinline loop></video>
+            </div>
+            <div id="turnByTurnBox" class="turn-edit-box hidden">
+              <label for="followUpEditPrompt">Chỉnh sửa tiếp video này (không cần tải lại):</label>
+              <div class="inline-form">
+                <input type="text" id="followUpEditPrompt" placeholder="VD: làm ánh nắng ấm hơn một chút, giữ nguyên mọi thứ khác" />
+                <button type="button" id="btnFollowUpEdit" class="btn btn-sm btn-secondary">Sửa tiếp</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: TRANSLATOR -->
+      <div class="tab-content" id="tab-translateMode" role="tabpanel">
+        <div class="info-banner">
+          <strong>Dịch nhanh Việt ↔ Anh & Tối ưu Prompt:</strong> Hoạt động cả khi <strong>chưa có API Key</strong> (dùng dịch cơ bản miễn phí) hoặc dùng <strong>Gemini API</strong> để dịch siêu mượt chuẩn ngôn ngữ Prompt ảnh/video AI.
+        </div>
+
+        <div class="form-grid form-grid-3">
+          <div class="field">
+            <label for="transDirection">Chiều dịch</label>
+            <select id="transDirection">
+              <option value="vi-en-prompt" selected>Tiếng Việt → Prompt AI Tiếng Anh chuẩn</option>
+              <option value="vi-en">Tiếng Việt → Tiếng Anh tự nhiên</option>
+              <option value="en-vi">Tiếng Anh → Tiếng Việt</option>
+              <option value="vi-zh">Tiếng Việt → Tiếng Trung (cho Kling / Dreamina)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="transEngine">Công cụ dịch</label>
+            <select id="transEngine">
+              <option value="auto" selected>Tự động (Ưu tiên Gemini nếu có Key, không thì Miễn phí)</option>
+              <option value="free_mymemory">Miễn phí 100% không cần API Key (MyMemory)</option>
+              <option value="gemini">Gemini 4 Hydrogen (Cần API Key)</option>
+            </select>
+          </div>
+          <div class="field align-end">
+            <button type="button" id="btnTranslate" class="btn btn-primary full-width">🌐 Dịch ngay</button>
+          </div>
+        </div>
+
+        <div class="result-grid-2">
+          <div class="result-card">
+            <div class="result-card-head">
+              <h3>Văn bản gốc</h3>
+              <button type="button" class="btn btn-xs btn-ghost" id="btnClearTrans">Xóa</button>
+            </div>
+            <textarea id="transInput" rows="6" placeholder="Nhập mô tả tiếng Việt hoặc tiếng Anh... VD: Một bàn tay luồn qua tay áo đỏ đô giơ giữa trời nắng gắt, phía sau có cành hoa phượng đỏ và gió thổi nhẹ làm áo đung đưa."></textarea>
+          </div>
+          <div class="result-card">
+            <div class="result-card-head">
+              <h3>Kết quả dịch</h3>
+              <button type="button" class="btn btn-xs btn-secondary copy-btn" data-copy-target="transOutput">Copy</button>
+            </div>
+            <textarea id="transOutput" rows="6" readonly placeholder="Kết quả sẽ hiện tại đây..."></textarea>
+          </div>
+        </div>
+        <p class="status-text" id="transStatus"></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p>Fashion AI Studio — Chạy tĩnh 100% trên GitHub Pages. API Key chỉ lưu cục bộ trên trình duyệt của bạn, không bao giờ gửi về máy chủ trung gian.</p>
+    </div>
+  </footer>
+
+  <!-- Modal: API Key Settings -->
+  <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="settingsTitle">Cài đặt Gemini API Key</h3>
+        <button type="button" class="icon-close" data-close-modal="settingsModal" aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          API Key được lưu <strong>duy nhất trong trình duyệt trên máy bạn</strong> (<code>localStorage</code>), hoàn toàn an toàn khi bạn host web công khai trên GitHub Pages.
+        </p>
+        <div class="field">
+          <label for="apiKeyInput">Google AI Studio API Key</label>
+          <div class="inline-form">
+            <input type="password" id="apiKeyInput" placeholder="AIza..." autocomplete="off" />
+            <button type="button" id="btnToggleKeyVis" class="btn btn-secondary btn-sm">Hiện</button>
+          </div>
+        </div>
+        <div class="help-steps">
+          <strong>Cách lấy API Key miễn phí (mất 1 phút):</strong>
+          <ol>
+            <li>Mở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey ↗</a> và đăng nhập Gmail.</li>
+            <li>Bấm <strong>Create API key</strong> → Copy mã bắt đầu bằng <code>AIza...</code>.</li>
+            <li>Dán vào ô trên và bấm <strong>Lưu Key</strong>.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="btnDeleteKey" class="btn btn-ghost">Xóa Key</button>
+        <button type="button" id="btnSaveKey" class="btn btn-primary">Lưu Key</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: GitHub Pages Guide -->
+  <div class="modal-backdrop hidden" id="githubGuideModal" role="dialog" aria-modal="true" aria-labelledby="ghGuideTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="ghGuideTitle">Cách đưa web này lên GitHub Pages (0 đồng)</h3>
+        <button type="button" class="icon-close" data-close-modal="githubGuideModal" aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="help-steps">
+          <ol>
+            <li>Đăng nhập <a href="https://github.com/new" target="_blank" rel="noopener">github.com/new ↗</a> để tạo 1 kho mới (VD: đặt tên <code>fashion-ai-studio</code>, chọn <strong>Public</strong>).</li>
+            <li>Trong trang repo vừa tạo, bấm dòng chữ <strong>uploading an existing file</strong>.</li>
+            <li>Kéo thả toàn bộ các file <code>index.html</code>, <code>style.css</code>, <code>app.js</code>, <code>README.md</code> vào → bấm <strong>Commit changes</strong>.</li>
+            <li>Vào tab <strong>Settings</strong> → mục <strong>Pages</strong> (bên trái) → ở phần <em>Branch</em> chọn <strong>main</strong> + thư mục <strong>/ (root)</strong> → bấm <strong>Save</strong>.</li>
+            <li>Chờ khoảng 1–2 phút và tải lại trang: bạn sẽ nhận được đường link web chạy online vĩnh viễn dạng <code>https://ten-tai-khoan.github.io/fashion-ai-studio/</code>!</li>
+          </ol>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-primary" data-close-modal="githubGuideModal">Đã hiểu</button>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="frameCanvas" hidden></canvas>
+  <script src="app.js"></script>
+</body>
+</html>
