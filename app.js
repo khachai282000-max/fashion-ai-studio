@@ -843,29 +843,41 @@ Recreate the exact scene, camera angle, background, lighting, shadows, and hand/
 Preserve every single detail of the product from the second image: exact color, fabric texture, pattern, collar/stitching, logos, numbers, and text. Ensure natural fabric folds and realistic shadows cast onto the background. Photorealistic, crisp focus, no watermarks.
 ${extra ? `Additional instructions: ${extra}` : ''}`;
 
-    const imgRes = await callInteractions({
-      model: els.autoImageModel.value,
-      input: [
-        { type: 'image', mime_type: 'image/jpeg', data: state.extractedFrameBase64 },
-        { type: 'image', mime_type: state.productMime, data: state.productBase64 },
-        { type: 'text', text: editPrompt },
-      ],
-      response_modalities: ['image'],
-      response_format: {
-        type: 'image',
-        aspect_ratio: ratio,
-        image_size: '1K',
-        mime_type: 'image/jpeg',
+    const imgRes = await callInteractionsWithFallback(
+      {
+        model: els.autoImageModel.value,
+        input: [
+          { type: 'image', mime_type: 'image/jpeg', data: state.extractedFrameBase64 },
+          { type: 'image', mime_type: state.productMime, data: state.productBase64 },
+          { type: 'text', text: editPrompt },
+        ],
+        response_format: {
+          type: 'image',
+          aspect_ratio: ratio,
+          image_size: '1K',
+          mime_type: 'image/jpeg',
+          delivery: 'inline',
+        },
       },
-    });
+      ['gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image', 'gemini-3-pro-image'],
+      showAutoProgress
+    );
 
-    if (!imgRes.image || !imgRes.image.data) {
+    if (!imgRes.image || (!imgRes.image.data && !imgRes.image.uri)) {
       throw new Error('Model ghép ảnh không trả về hình ảnh. Hãy kiểm tra lại quyền truy cập model hoặc thử model Nano Banana khác.');
     }
 
-    state.swappedImageBase64 = imgRes.image.data;
-    state.swappedImageMime = imgRes.image.mime_type || 'image/jpeg';
-    state.swappedImageDataUrl = `data:${state.swappedImageMime};base64,${state.swappedImageBase64}`;
+    if (imgRes.image.data) {
+      state.swappedImageBase64 = imgRes.image.data;
+      state.swappedImageMime = imgRes.image.mime_type || 'image/jpeg';
+      state.swappedImageDataUrl = `data:${state.swappedImageMime};base64,${state.swappedImageBase64}`;
+    } else {
+      const r = await fetch(imgRes.image.uri, { headers: { 'x-goog-api-key': state.apiKey } });
+      const blob = await r.blob();
+      state.swappedImageMime = blob.type || 'image/jpeg';
+      state.swappedImageBase64 = await fileToBase64(blob);
+      state.swappedImageDataUrl = `data:${state.swappedImageMime};base64,${state.swappedImageBase64}`;
+    }
 
     els.swappedImagePreview.src = state.swappedImageDataUrl;
     els.btnDownloadSwappedImg.href = state.swappedImageDataUrl;
