@@ -1,9 +1,9 @@
 (() => {
   'use strict';
 
-  const API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+  const API_BASE = 'https://generativelanguage.googleapis.com/v1';
+  const FILES_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
   const UPLOAD_BASE = 'https://generativelanguage.googleapis.com/upload/v1beta/files';
-  const API_REVISION = '2026-05-20';
   const STORAGE_KEY = 'fashion_ai_studio_gemini_key';
 
   // App state
@@ -465,7 +465,6 @@
       headers: {
         'Content-Type': 'application/json',
         'x-goog-api-key': apiKey,
-        'Api-Revision': API_REVISION,
       },
       body: JSON.stringify(payload),
     });
@@ -541,7 +540,7 @@
       attempts += 1;
       if (onProgress) onProgress(`Google đang xử lý video mẫu (${attempts * 3}s)...`);
       await new Promise((r) => setTimeout(r, 3000));
-      const getRes = await fetch(`${API_BASE}/${fileInfo.name}`, {
+      const getRes = await fetch(`${FILES_API_BASE}/${fileInfo.name}`, {
         headers: { 'x-goog-api-key': apiKey },
       });
       if (getRes.ok) {
@@ -606,8 +605,8 @@
     try {
       const inputContent = [];
 
-      // Upload video via Files API if > 8MB, otherwise inline base64 is super fast
-      if (state.videoFile.size <= 8 * 1024 * 1024) {
+      // Send inline base64 for videos <= 18MB (fast, 1 request), otherwise Files API
+      if (state.videoFile.size <= 18 * 1024 * 1024) {
         const videoB64 = await fileToBase64(state.videoFile);
         inputContent.push({
           type: 'video',
@@ -730,7 +729,7 @@ ${extra ? `Additional instructions: ${extra}` : ''}`;
     showAutoProgress('Đang đọc chuyển động từ video mẫu để giữ đúng nhịp...');
 
     const input = [];
-    if (state.videoFile.size <= 8 * 1024 * 1024) {
+    if (state.videoFile.size <= 18 * 1024 * 1024) {
       input.push({
         type: 'video',
         mime_type: state.videoFile.type || 'video/mp4',
@@ -807,7 +806,22 @@ ${extra ? `Additional instructions: ${extra}` : ''}`;
     const resolution = els.autoResolution.value;
     const extra = els.autoCustomPrompt.value.trim();
 
-    const uploadedVideo = await uploadFileToGemini(state.videoFile, showAutoProgress);
+    let videoPart;
+    if (state.videoFile.size <= 15 * 1024 * 1024) {
+      showAutoProgress('Đang chuẩn bị video mẫu...');
+      videoPart = {
+        type: 'video',
+        mime_type: state.videoFile.type || 'video/mp4',
+        data: await fileToBase64(state.videoFile),
+      };
+    } else {
+      const uploadedVideo = await uploadFileToGemini(state.videoFile, showAutoProgress);
+      videoPart = {
+        type: 'video',
+        mime_type: uploadedVideo.mimeType || 'video/mp4',
+        uri: uploadedVideo.uri,
+      };
+    }
 
     showAutoProgress('Đang thay mẫu thời trang trực tiếp trên video mẫu bằng Gemini Omni 1.2 Flash (1–3 phút)...');
 
@@ -816,7 +830,7 @@ ${extra ? `Additional instructions: ${extra}` : ''}`;
     const vidRes = await callInteractions({
       model: 'gemini-omni-1.2-flash',
       input: [
-        { type: 'video', mime_type: uploadedVideo.mimeType || 'video/mp4', uri: uploadedVideo.uri },
+        videoPart,
         { type: 'image', mime_type: state.productMime, data: state.productBase64 },
         { type: 'text', text: swapPrompt },
       ],
