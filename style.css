@@ -674,6 +674,26 @@ textarea {
   font-weight: 700;
 }
 
+.btn-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.flow-guide-card {
+  border-color: rgba(225, 29, 72, 0.38);
+  background: rgba(225, 29, 72, 0.07);
+}
+
+.flow-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: #e2e8f0;
+}
+
 .result-prose {
   font-size: 13.5px;
   color: #d8dce8;

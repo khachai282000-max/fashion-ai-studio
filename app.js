@@ -5,6 +5,8 @@
   const FILES_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
   const UPLOAD_BASE = 'https://generativelanguage.googleapis.com/upload/v1beta/files';
   const STORAGE_KEY = 'fashion_ai_studio_gemini_key';
+  const FLOW_URL_STORAGE_KEY = 'fashion_ai_studio_flow_url';
+  const DEFAULT_FLOW_URL = 'https://flow.google.com/project/58e3566a-4c2e-4cfb-bbb0-e6a0461fe84f';
 
   // App state
   const state = {
@@ -75,7 +77,12 @@
     btnDownloadFrame: $('btnDownloadFrame'),
     frameCanvas: $('frameCanvas'),
 
-    // Free Mode
+    // Free Mode / Google Flow PRO
+    freeTargetDuration: $('freeTargetDuration'),
+    freeGarmentType: $('freeGarmentType'),
+    flowProjectUrlInput: $('flowProjectUrlInput'),
+    btnHeaderFlow: $('btnHeaderFlow'),
+    btnOpenFlowDirect: $('btnOpenFlowDirect'),
     freeNotes: $('freeNotes'),
     freeAnalysisModel: $('freeAnalysisModel'),
     btnAnalyzeFree: $('btnAnalyzeFree'),
@@ -239,6 +246,51 @@
       tab.setAttribute('aria-selected', 'true');
       const target = $('tab-' + tab.dataset.tab);
       if (target) target.classList.add('active');
+    });
+  });
+
+  // Google Flow project URL sync (persisted in localStorage)
+  function getFlowUrl() {
+    const raw = (els.flowProjectUrlInput?.value || '').trim();
+    if (/^https:\/\/(flow\.google\.com|labs\.google)/i.test(raw)) return raw;
+    return DEFAULT_FLOW_URL;
+  }
+
+  function initFlowUrl() {
+    const saved = localStorage.getItem(FLOW_URL_STORAGE_KEY) || DEFAULT_FLOW_URL;
+    if (els.flowProjectUrlInput) {
+      els.flowProjectUrlInput.value = saved;
+      els.flowProjectUrlInput.addEventListener('change', () => {
+        const clean = getFlowUrl();
+        els.flowProjectUrlInput.value = clean;
+        localStorage.setItem(FLOW_URL_STORAGE_KEY, clean);
+        if (els.btnHeaderFlow) els.btnHeaderFlow.href = clean;
+      });
+    }
+    if (els.btnHeaderFlow) els.btnHeaderFlow.href = saved;
+    if (els.btnOpenFlowDirect) {
+      els.btnOpenFlowDirect.addEventListener('click', () => {
+        window.open(getFlowUrl(), '_blank', 'noopener');
+      });
+    }
+  }
+
+  // Copy & Open Google Flow 1-click buttons
+  document.querySelectorAll('.copy-open-flow').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const target = $(btn.dataset.copyTarget);
+      if (target && target.value) {
+        try {
+          await navigator.clipboard.writeText(target.value);
+        } catch {
+          target.select();
+          document.execCommand('copy');
+        }
+      }
+      const old = btn.textContent;
+      btn.textContent = 'Đã copy! Đang mở Flow...';
+      window.open(getFlowUrl(), '_blank', 'noopener');
+      setTimeout(() => (btn.textContent = old), 2000);
     });
   });
 
@@ -718,16 +770,31 @@
 
     try {
       const extraNotes = els.freeNotes.value.trim();
-      const promptText = `You are a senior fashion commercial director and AI prompt engineer.
+      const targetDuration = els.freeTargetDuration?.value || '6-7';
+      const garmentType = els.freeGarmentType?.value || 'auto';
+      const garmentGuidanceMap = {
+        auto: 'Identify the exact garment/fashion item in the user product image (dress, t-shirt, jersey, jacket, bag, etc.) and keep realistic full human-scale proportions relative to the hand/body.',
+        dress: 'The product is a full-length dress/gown: ensure realistic full human-size dress proportions (not miniature), held naturally at the top bodice or on a slim hanger so the full flowing skirt and details look true-to-life.',
+        shirt: 'The product is a shirt/polo/jersey: preserve collar, sleeve structure, fabric weave, numbers, prints, and chest logos with natural drape.',
+        jacket: 'The product is a jacket/outerwear: preserve lapels, buttons/zippers, thick fabric drape, and natural shoulder structure.',
+        bag: 'The product is a handbag/accessory: preserve exact hardware, straps, leather/fabric texture, and realistic hand-held scale.',
+      };
+      const garmentRule = garmentGuidanceMap[garmentType] || garmentGuidanceMap.auto;
+
+      const promptText = `You are a senior fashion commercial director and AI prompt engineer specializing in Google Flow (Omni 1.2 Flash & Veo 3.1 Lite).
 The user uploaded:
 1) A reference fashion video (or sequential keyframes from that reference video) — analyze its framing, pose, how the garment is held or worn, background, lighting, colors, camera motion, fabric/wind movement, and pacing.
-2) The LAST image is the user's own fashion product image (the garment/item to replace the one in the reference video).
+2) The LAST image is the user's own fashion product image (the exact garment/item to replace the one in the reference video).
+Garment scaling rule: ${garmentRule}
+Target video duration: ${targetDuration} seconds (single continuous vertical 9:16 shot for TikTok/Reels, smooth start-to-end loop friendly for Google Flow Frames mode).
 ${extraNotes ? `Extra user requirements: "${extraNotes}"` : ''}
 
+CRITICAL RULE: Do NOT copy the old garment's color, number, or text from the reference video into the prompts — describe ONLY the user's NEW fashion product from the LAST uploaded image!
+
 Return a valid JSON object ONLY (no markdown fences) with exactly these 3 string fields:
-- "analysis_vi": Concise Vietnamese analysis (4-6 bullet points covering composition, pose, lighting, motion, and why it works).
-- "image_prompt_en": A highly detailed English prompt ready to paste into Google Gemini / Nano Banana (along with the user's product photo and reference Frame 0) to recreate Frame 0 with the EXACT user fashion product (preserving exact fabric, color, prints, logos, text), matching the reference pose, lighting, and realistic shadows.
-- "video_prompt_en": A clean, effective English motion prompt ready to paste into Meta AI / Dreamina / Kling / Gemini Omni Flash to animate the generated photo with the exact motion style of the reference video while keeping text/logos sharp and undistorted.`;
+- "analysis_vi": Concise Vietnamese analysis (4-5 bullet points covering composition, pose, lighting, motion, and why it works).
+- "image_prompt_en": A highly detailed English prompt ready to paste into Google Flow / Meta AI / Google Gemini (along with the reference Frame 0 and the user's product photo) to recreate Frame 0 with the EXACT user fashion product (true-to-life full human scale, exact fabric, color, lace/prints/logos), matching the reference lighting, background, and realistic shadows.
+- "video_prompt_en": A clean, effective English motion prompt optimized for a ${targetDuration}-second single unbroken continuous shot on Google Flow (Omni 1.2 Flash or Veo 3.1 Lite using Start + End Frame loop): static camera, smooth natural breeze/sway pacing across ${targetDuration} seconds, keeping all fabric details, lace, prints, and logos crystal clear and undistorted with no scene cuts.`;
 
       const schemaFormat = {
         type: 'text',
@@ -1188,4 +1255,5 @@ ${extra ? `Additional instructions: ${extra}` : ''}`;
 
   // Init
   refreshKeyIndicator();
+  initFlowUrl();
 })();

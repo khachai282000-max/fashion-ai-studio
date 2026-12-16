@@ -25,6 +25,9 @@
       </div>
 
       <div class="topbar-actions">
+        <a id="btnHeaderFlow" href="https://flow.google.com/project/58e3566a-4c2e-4cfb-bbb0-e6a0461fe84f" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
+          🎬 Mở Google Flow PRO ↗
+        </a>
         <button id="btnOpenGithubGuide" class="btn btn-ghost" type="button">
           <span>↗</span> Cách bật GitHub Pages
         </button>
@@ -121,45 +124,82 @@
 
       <div class="tabs" role="tablist">
         <button class="tab active" role="tab" aria-selected="true" data-tab="freeMode">
-          ✨ Chế độ Miễn phí (Phân tích & Sinh Prompt)
-        </button>
-        <button class="tab" role="tab" aria-selected="false" data-tab="autoMode">
-          🚀 Chế độ Tự động (Xuất Ảnh & Video AI)
+          🎬 Quy trình Google Flow PRO (6–7s • 0đ)
         </button>
         <button class="tab" role="tab" aria-selected="false" data-tab="translateMode">
           🌐 Dịch nhanh Việt ↔ Anh
         </button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="autoMode">
+          ⚡ Tự động API (Cần bật Billing)
+        </button>
       </div>
 
-      <!-- TAB 1: FREE MODE -->
+      <!-- TAB 1: GOOGLE FLOW PRO / FREE MODE -->
       <div class="tab-content active" id="tab-freeMode" role="tabpanel">
         <div class="info-banner">
-          <strong>Miễn phí với gói Free Tier của Google AI Studio:</strong> AI sẽ xem video mẫu + ảnh sản phẩm của bạn, phân tích bố cục/ánh sáng/chuyển động và xuất sẵn <strong>Prompt Ảnh</strong> + <strong>Prompt Video</strong> chuẩn xác để bạn copy dán sang Gemini, Meta AI hoặc Dreamina.
+          <strong>Liên kết trực tiếp Google Flow PRO (0đ — dùng 1.050 credit có sẵn):</strong> Tải ảnh sản phẩm + video mẫu → web tự phân tích & tạo <strong>Prompt Ảnh</strong> + <strong>Prompt Video chuẩn 6–7 giây</strong> → bấm 1 nút là <strong>tự Copy & mở thẳng dự án Google Flow</strong> của bạn!
         </div>
 
-        <div class="form-grid">
+        <div class="form-grid form-grid-4">
           <div class="field">
-            <label for="freeNotes">Yêu cầu thêm (không bắt buộc)</label>
-            <input type="text" id="freeNotes" placeholder="VD: đổi nền sang hoa giấy nắng chiều, giữ nguyên chữ trên ngực áo, thêm bóng đổ thật..." />
+            <label for="freeTargetDuration">Thời lượng video mục tiêu</label>
+            <select id="freeTargetDuration">
+              <option value="6-7" selected>6 – 7 giây (Chuẩn TikTok ngắn)</option>
+              <option value="5">5 giây (Nhanh, tiết kiệm credit)</option>
+              <option value="8">8 giây (Mặc định Omni Flash)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="freeGarmentType">Loại mẫu thời trang</label>
+            <select id="freeGarmentType">
+              <option value="auto" selected>Tự động nhận diện từ ảnh</option>
+              <option value="dress">Váy / Đầm (Giữ đúng tỷ lệ dài thật)</option>
+              <option value="shirt">Áo thun / Polo / Jersey</option>
+              <option value="jacket">Áo khoác / Blazer / Cardigan</option>
+              <option value="bag">Túi xách / Phụ kiện</option>
+            </select>
           </div>
           <div class="field">
             <label for="freeAnalysisModel">Model phân tích</label>
             <select id="freeAnalysisModel">
-              <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash-Lite (Siêu nhanh, ổn định nhất)</option>
-              <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Tự chuyển dự phòng nếu quá tải)</option>
-              <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite (Dự phòng siêu nhẹ)</option>
+              <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash-Lite (Siêu nhanh)</option>
+              <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Chi tiết)</option>
+              <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite (Dự phòng)</option>
             </select>
+          </div>
+          <div class="field">
+            <label for="flowProjectUrlInput">Link dự án Google Flow của bạn</label>
+            <input type="text" id="flowProjectUrlInput" value="https://flow.google.com/project/58e3566a-4c2e-4cfb-bbb0-e6a0461fe84f" placeholder="https://flow.google.com/project/..." />
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="field" style="grid-column: 1 / -1;">
+            <label for="freeNotes">Yêu cầu thêm (không bắt buộc)</label>
+            <input type="text" id="freeNotes" placeholder="VD: giữ đúng kích thước thật của váy/áo so với bàn tay, giữ rõ chữ logo, nắng hè tự nhiên..." />
           </div>
         </div>
 
         <div class="action-row">
           <button type="button" id="btnAnalyzeFree" class="btn btn-primary btn-lg">
-            ✦ Phân tích Video mẫu & Sinh bộ Prompt
+            ✦ Phân tích Video mẫu & Tạo Prompt Google Flow (6–7s)
           </button>
           <span class="status-text" id="freeStatus"></span>
         </div>
 
         <div id="freeResultArea" class="result-stack hidden">
+          <div class="result-card flow-guide-card">
+            <div class="result-card-head">
+              <h3>⚡ Cài đặt chuẩn trên Google Flow cho video 6–7 giây</h3>
+              <button type="button" id="btnOpenFlowDirect" class="btn btn-xs btn-primary">Mở Google Flow ngay ↗</button>
+            </div>
+            <div class="flow-checklist">
+              <span><strong>1. Loại video:</strong> Khung hình (bỏ ảnh mới vào ô <em>Bắt đầu</em> + <em>Kết thúc</em> để lặp mượt)</span>
+              <span><strong>2. Tỷ lệ:</strong> <code>9:16</code> (dọc TikTok)</span>
+              <span><strong>3. Model & Độ dài:</strong> <code>Omni 1.2 Flash</code> · <code>720p</code> · kéo độ dài <strong>6–7 giây</strong> · chọn <code>x1</code> (hoặc <code>Veo 3.1 - Lite</code> · <code>x1</code> chỉ 10 credit)</span>
+            </div>
+          </div>
+
           <div class="result-card">
             <div class="result-card-head">
               <h3>1. Phân tích video mẫu (Tiếng Việt)</h3>
@@ -170,27 +210,33 @@
           <div class="result-grid-2">
             <div class="result-card">
               <div class="result-card-head">
-                <h3>2. Prompt Ghép Ảnh (Dán vào Google Gemini)</h3>
-                <button type="button" class="btn btn-xs btn-secondary copy-btn" data-copy-target="freeImagePrompt">Copy</button>
+                <h3>2. Prompt Ghép Ảnh (Giữ chuẩn form & tỷ lệ thật)</h3>
+                <div class="btn-group">
+                  <button type="button" class="btn btn-xs btn-secondary copy-btn" data-copy-target="freeImagePrompt">Copy</button>
+                  <button type="button" class="btn btn-xs btn-primary copy-open-flow" data-copy-target="freeImagePrompt">📋 Copy & Mở Flow ↗</button>
+                </div>
               </div>
               <textarea id="freeImagePrompt" rows="7" spellcheck="false"></textarea>
               <div class="quick-links">
-                <span>Mở nhanh:</span>
+                <span>Hoặc mở ghép ảnh nhanh:</span>
+                <a href="https://www.meta.ai/" target="_blank" rel="noopener">Meta AI ↗</a>
                 <a href="https://gemini.google.com/" target="_blank" rel="noopener">Google Gemini ↗</a>
-                <a href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT ↗</a>
               </div>
             </div>
 
             <div class="result-card">
               <div class="result-card-head">
-                <h3>3. Prompt Tạo Video (Dán vào Meta AI / Dreamina / Kling)</h3>
-                <button type="button" class="btn btn-xs btn-secondary copy-btn" data-copy-target="freeVideoPrompt">Copy</button>
+                <h3>3. Prompt Tạo Video 6–7 giây (Google Flow)</h3>
+                <div class="btn-group">
+                  <button type="button" class="btn btn-xs btn-secondary copy-btn" data-copy-target="freeVideoPrompt">Copy</button>
+                  <button type="button" class="btn btn-xs btn-primary copy-open-flow" data-copy-target="freeVideoPrompt">🚀 Copy & Mở Flow ↗</button>
+                </div>
               </div>
               <textarea id="freeVideoPrompt" rows="7" spellcheck="false"></textarea>
               <div class="quick-links">
-                <span>Mở nhanh:</span>
-                <a href="https://www.meta.ai/" target="_blank" rel="noopener">Meta AI ↗</a>
+                <span>Mở nhanh khác:</span>
                 <a href="https://dreamina.capcut.com/" target="_blank" rel="noopener">Dreamina ↗</a>
+                <a href="https://www.meta.ai/" target="_blank" rel="noopener">Meta AI ↗</a>
                 <a href="https://app.pixverse.ai/" target="_blank" rel="noopener">PixVerse ↗</a>
               </div>
             </div>
@@ -241,7 +287,9 @@
             <label for="autoDuration">Thời lượng (giây)</label>
             <select id="autoDuration">
               <option value="5s">5 giây</option>
-              <option value="8s" selected>8 giây</option>
+              <option value="6s">6 giây</option>
+              <option value="7s" selected>7 giây (Chuẩn 6–7s)</option>
+              <option value="8s">8 giây</option>
               <option value="10s">10 giây</option>
             </select>
           </div>
@@ -372,7 +420,7 @@
 
   <footer class="footer">
     <div class="container">
-      <p>Fashion AI Studio <code>v5</code> — Chạy tĩnh 100% trên GitHub Pages. API Key chỉ lưu cục bộ trên trình duyệt của bạn, không bao giờ gửi về máy chủ trung gian.</p>
+      <p>Fashion AI Studio <code>v6</code> — Liên kết Google Flow PRO (6–7s) • Chạy tĩnh 100% trên GitHub Pages.</p>
     </div>
   </footer>
 
@@ -439,6 +487,6 @@
   </div>
 
   <canvas id="frameCanvas" hidden></canvas>
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
